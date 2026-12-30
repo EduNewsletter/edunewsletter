@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "jobId": "example-edu-job",
+  "action": "create_release_artifacts",
+  "newsletterNo": 1,
+  "versionNo": 1,
+  "contentHash": "921ce0c32fd831a7f555530dfa0af17efb8e469840d8b793fec23f9d9e2b9ac2",
+  "idempotencyKey": "1:1:create_release_artifacts:921ce0c32fd831a7f555530dfa0af17efb8e469840d8b793fec23f9d9e2b9ac2",
+  "callbackToken": "example-callback-token-not-a-secret",
+  "payload": {
+    "issue": {
+      "schemaVersion": 1,
+      "newsletter": "edu",
+      "issueNumber": 1,
+      "title": "EduNewsletter #1",
+      "subject": "Neue Bildungsartikel und Entwicklungen",
+      "slug": "edunewsletter-1",
+      "intro": "Diese Ausgabe bündelt aktuelle Beiträge, Studien und Nachrichten aus dem Bildungsbereich.",
+      "closing": "Danke fürs Lesen. Die nächste kuratierte Ausgabe folgt in Kürze.",
+      "publicationDate": "2026-07-21",
+      "ghostTags": [
+        "EduNewsletter"
+      ],
+      "entries": [
+        {
+          "section": "news",
+          "title": "Beispiel für eine Bildungsnachricht",
+          "url": "https://example.org/bildungsnachricht",
+          "source": "Beispielquelle",
+          "publishedAt": "2026-07-20",
+          "summary": "Diese Beispielzusammenfassung zeigt, wie eine Bildungsnachricht knapp, sachlich und ohne erfundene Aussagen beschrieben wird.",
+          "relevance": "Der Beitrag berührt aktuelle Fragen der Schul- und Unterrichtsentwicklung.",
+          "tags": [
+            "Schulentwicklung",
+            "Bildungspolitik"
+          ]
+        }
+      ]
+    },
+    "version": {
+      "newsletterNo": 1,
+      "versionNo": 1,
+      "contentHash": "921ce0c32fd831a7f555530dfa0af17efb8e469840d8b793fec23f9d9e2b9ac2"
+    }
+  }
+}

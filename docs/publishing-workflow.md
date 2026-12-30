@@ -26,6 +26,21 @@ Bis ein eigener, getesteter Versandadapter existiert, gilt deshalb:
 - Newsletter, Zielgruppe und Veröffentlichungsmodus werden manuell ausgewählt.
 - Erst danach wird veröffentlicht und versendet.
 
+## Redaktionelle Prüfliste
+
+Vor Freigabe und Versand prüft eine Person für jeden Beitrag:
+
+- Originalquelle und Link öffnen; Quelle, Datum und Aussagen in Zusammenfassung
+  und Relevanz mit dem Original abgleichen.
+- Auswahl, Aktualität, verständliche Sprache und möglichen Personenbezug prüfen.
+- Bei Materialien Fach, Stufe, Materialtyp, Lizenz, Kosten und Anmeldung anhand
+  der Quelle prüfen; Unklarheiten kennzeichnen statt Angaben zu erfinden.
+- Bildrechte, Bildquelle, Alternativtext und Bildunterschrift prüfen.
+- Ghost-Entwurf in Web-, Mobil- und E-Mail-Vorschau sowie per manueller Testmail
+  auf Reihenfolge, Links, Bilder, Sonderzeichen und Lesbarkeit prüfen.
+- Newsletter, Zielgruppe und Veröffentlichungsmodus vor dem manuellen Versand
+  kontrollieren. Technische Validierung belegt weder Quellen noch Rechte.
+
 ## Ghost-Zuordnung
 
 | Profil | Ghost-Newsletter | geplanter Slug | Veröffentlichung |
@@ -41,4 +56,6 @@ Bis ein eigener, getesteter Versandadapter existiert, gilt deshalb:
 - Vor jedem öffentlichen Commit muss `npm run check:public` erfolgreich sein.
 - Vor jeder Aktualisierung wird der aktuelle Ghost-Stand erneut gelesen.
 - Versand ist niemals eine implizite Folge des Renderings.
-- Nach erfolgreichem Versand wird die exakt versendete Ausgabe als Markdown archiviert.
+- Nach bestätigtem Versand werden die redaktionellen Inhalte mit der versendeten
+  E-Mail abgeglichen und als Markdown archiviert; Details und Grenzen stehen im
+  [Archivierungsablauf](archivierung.md).

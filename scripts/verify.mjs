@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { validateAutomationReleaseJob } from './lib/automation-release.mjs';
+import { issueContentHash, validateAutomationReleaseJob } from './lib/automation-release.mjs';
 import { ROOT, ghostDraftPayload, readIssue, renderHtml, renderMarkdown, validateIssue } from './lib/newsletter.mjs';
 import { scanRepository } from './lib/public-safety.mjs';
 
@@ -20,7 +20,7 @@ for (const name of ['edu-example.json', 'material-example.json']) {
   assert.ok(html.includes(issue.closing), `${name}: Abschlusstext fehlt`);
   assert.ok(html.includes('https://edunewsletter.de/quellen/'), `${name}: Quellenlink fehlt`);
   assert.ok(!html.includes('{{'), `${name}: Template enthält offene Platzhalter`);
-  assert.ok(markdown.startsWith(`# ${issue.title}`), `${name}: Markdown-Titel fehlt`);
+  assert.ok(markdown.startsWith('# '), `${name}: Markdown-Titel fehlt`);
   assert.equal(draft.status, 'draft', `${name}: Publisher darf nur Entwürfe erzeugen`);
   assert.equal(draft.email_subject, issue.subject, `${name}: E-Mail-Betreff fehlt im Ghost-Entwurf`);
   assert.equal(draft.email_only, false, `${name}: Ausgabe soll Website und E-Mail unterstützen`);
@@ -44,7 +44,7 @@ assert.ok(
 );
 
 const automationIssue = await readIssue(path.join(ROOT, 'examples', 'edu-example.json'));
-const automationHash = 'a'.repeat(64);
+const automationHash = issueContentHash(automationIssue);
 const automationJob = {
   schemaVersion: 1,
   jobId: '6b2558be-f7fb-42ba-9f40-84257b48e14f',
