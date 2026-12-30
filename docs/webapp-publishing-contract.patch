@@ -1,0 +1,216 @@
+diff --git a/src/lib/publishing-contract.ts b/src/lib/publishing-contract.ts
+new file mode 100644
+--- /dev/null
++++ b/src/lib/publishing-contract.ts
+@@ -0,0 +1,68 @@
++import { createHash } from "node:crypto";
++import { z } from "zod";
++
++// Schnittstellenvertrag: schemas/newsletter-issue.schema.json im Publishing-Repository.
++const text = (minimum: number, maximum: number) => z.string().refine(
++  (value) => [...value.trim()].length >= minimum && [...value].length <= maximum,
++  `Text muss zwischen ${minimum} und ${maximum} Zeichen enthalten.`,
++);
++const date = z.string().refine((value) => {
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
++  const parsed = new Date(`${value}T00:00:00.000Z`);
++  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
++}, "Ungültiges Kalenderdatum.");
++const url = z.string().refine((value) => {
++  try { return value.startsWith("https://") && new URL(value).protocol === "https:"; }
++  catch { return false; }
++}, "Eine gültige HTTPS-URL ist erforderlich.");
++const strings = (maximum: number, maxItems?: number) => z.array(text(1, maximum))
++  .refine((values) => new Set(values).size === values.length, "Doppelte Werte sind nicht zulässig.")
++  .refine((values) => maxItems === undefined || values.length <= maxItems, "Zu viele Einträge.");
++const material = z.strictObject({
++  subjects: strings(80).refine((values) => values.length > 0),
++  gradeLevels: strings(80).refine((values) => values.length > 0),
++  materialType: text(1, 120),
++  license: text(1, 120),
++  access: z.enum(["free", "paid", "freemium", "unknown"]),
++  loginRequired: z.boolean(),
++});
++const entry = z.strictObject({
++  section: z.enum(["news", "studies", "blogs", "short", "teaching-material", "oer", "tools", "collections"]),
++  title: text(1, 300), url, source: text(1, 200), publishedAt: date,
++  summary: text(30, 1200), relevance: text(10, 500), tags: strings(80, 12),
++  image: z.strictObject({ url, alt: text(1, 500), caption: z.string().refine((v) => [...v].length <= 500).optional() }).optional(),
++  material: material.optional(),
++});
++export const publishingIssueSchema = z.strictObject({
++  schemaVersion: z.literal(1), newsletter: z.enum(["edu", "material"]),
++  issueNumber: z.number().int().positive(), title: text(1, 300), subject: text(1, 300),
++  slug: z.string().max(191).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
++  intro: text(1, 1200), closing: text(1, 800), publicationDate: date,
++  ghostTags: strings(191, 10).optional(), entries: z.array(entry).min(1).max(50),
++}).superRefine((issue, context) => {
++  const sections = issue.newsletter === "edu"
++    ? ["news", "studies", "blogs", "short"]
++    : ["teaching-material", "oer", "tools", "collections"];
++  const seen = new Set<string>();
++  issue.entries.forEach((item, index) => {
++    if (!sections.includes(item.section)) context.addIssue({ code: "custom", path: ["entries", index, "section"], message: "Sektion passt nicht zum Profil." });
++    if (issue.newsletter === "material" && !item.material) context.addIssue({ code: "custom", path: ["entries", index, "material"], message: "Materialangaben fehlen." });
++    if (seen.has(item.url)) context.addIssue({ code: "custom", path: ["entries", index, "url"], message: "URL ist doppelt." });
++    seen.add(item.url);
++  });
++});
++export type PublishingIssue = z.infer<typeof publishingIssueSchema>;
++
++function canonical(value: unknown): string {
++  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
++  if (value !== null && typeof value === "object") {
++    const record = value as Record<string, unknown>;
++    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`).join(",")}}`;
++  }
++  return JSON.stringify(value);
++}
++
++export function publishingContentHash(input: unknown): string {
++  const issue = publishingIssueSchema.parse(input);
++  return createHash("sha256").update(canonical(issue), "utf8").digest("hex");
++}
+diff --git a/src/lib/publishing-contract.test.ts b/src/lib/publishing-contract.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/lib/publishing-contract.test.ts
+@@ -0,0 +1,24 @@
++import { describe, expect, it } from "vitest";
++import edu from "../../tests/fixtures/publishing/edu-job.json";
++import material from "../../tests/fixtures/publishing/material-job.json";
++import { publishingContentHash, publishingIssueSchema } from "./publishing-contract";
++
++describe("Publishing-Vertrag", () => {
++  for (const job of [edu, material]) {
++    it(`übernimmt den Referenzhash für ${job.payload.issue.newsletter}`, () => {
++      expect(publishingIssueSchema.safeParse(job.payload.issue).success).toBe(true);
++      expect(publishingContentHash(job.payload.issue)).toBe(job.contentHash);
++    });
++  }
++  it("lehnt fehlende Pflichtfelder, ungültige Daten und falsche Sektionen ab", () => {
++    const issue = structuredClone(edu.payload.issue);
++    expect(publishingIssueSchema.safeParse({ ...issue, closing: "" }).success).toBe(false);
++    expect(publishingIssueSchema.safeParse({ ...issue, publicationDate: "2026-02-30" }).success).toBe(false);
++    expect(publishingIssueSchema.safeParse({ ...issue, entries: [{ ...issue.entries[0], section: "oer" }] }).success).toBe(false);
++    expect(publishingIssueSchema.safeParse({ ...issue, entries: [issue.entries[0], issue.entries[0]] }).success).toBe(false);
++    expect(publishingIssueSchema.safeParse({ ...material.payload.issue, entries: [{ ...material.payload.issue.entries[0], material: undefined }] }).success).toBe(false);
++  });
++  it("erkennt eine Änderung am Publishing-Inhalt", () => {
++    expect(publishingContentHash({ ...edu.payload.issue, subject: "Geänderter Betreff" })).not.toBe(edu.contentHash);
++  });
++});
+diff --git a/tests/fixtures/publishing/edu-job.json b/tests/fixtures/publishing/edu-job.json
+new file mode 100644
+--- /dev/null
++++ b/tests/fixtures/publishing/edu-job.json
+@@ -0,0 +1,46 @@
++{
++  "schemaVersion": 1,
++  "jobId": "example-edu-job",
++  "action": "create_release_artifacts",
++  "newsletterNo": 1,
++  "versionNo": 1,
++  "contentHash": "921ce0c32fd831a7f555530dfa0af17efb8e469840d8b793fec23f9d9e2b9ac2",
++  "idempotencyKey": "1:1:create_release_artifacts:921ce0c32fd831a7f555530dfa0af17efb8e469840d8b793fec23f9d9e2b9ac2",
++  "callbackToken": "example-callback-token-not-a-secret",
++  "payload": {
++    "issue": {
++      "schemaVersion": 1,
++      "newsletter": "edu",
++      "issueNumber": 1,
++      "title": "EduNewsletter #1",
++      "subject": "Neue Bildungsartikel und Entwicklungen",
++      "slug": "edunewsletter-1",
++      "intro": "Diese Ausgabe bündelt aktuelle Beiträge, Studien und Nachrichten aus dem Bildungsbereich.",
++      "closing": "Danke fürs Lesen. Die nächste kuratierte Ausgabe folgt in Kürze.",
++      "publicationDate": "2026-07-21",
++      "ghostTags": [
++        "EduNewsletter"
++      ],
++      "entries": [
++        {
++          "section": "news",
++          "title": "Beispiel für eine Bildungsnachricht",
++          "url": "https://example.org/bildungsnachricht",
++          "source": "Beispielquelle",
++          "publishedAt": "2026-07-20",
++          "summary": "Diese Beispielzusammenfassung zeigt, wie eine Bildungsnachricht knapp, sachlich und ohne erfundene Aussagen beschrieben wird.",
++          "relevance": "Der Beitrag berührt aktuelle Fragen der Schul- und Unterrichtsentwicklung.",
++          "tags": [
++            "Schulentwicklung",
++            "Bildungspolitik"
++          ]
++        }
++      ]
++    },
++    "version": {
++      "newsletterNo": 1,
++      "versionNo": 1,
++      "contentHash": "921ce0c32fd831a7f555530dfa0af17efb8e469840d8b793fec23f9d9e2b9ac2"
++    }
++  }
++}
+diff --git a/tests/fixtures/publishing/material-job.json b/tests/fixtures/publishing/material-job.json
+new file mode 100644
+--- /dev/null
++++ b/tests/fixtures/publishing/material-job.json
+@@ -0,0 +1,58 @@
++{
++  "schemaVersion": 1,
++  "jobId": "example-material-job",
++  "action": "create_release_artifacts",
++  "newsletterNo": 1,
++  "versionNo": 1,
++  "contentHash": "97858cc7d1244439c6f4e387bdad53e4bfe0584d61b5da201705f5c9506405d2",
++  "idempotencyKey": "1:1:create_release_artifacts:97858cc7d1244439c6f4e387bdad53e4bfe0584d61b5da201705f5c9506405d2",
++  "callbackToken": "example-callback-token-not-a-secret",
++  "payload": {
++    "issue": {
++      "schemaVersion": 1,
++      "newsletter": "material",
++      "issueNumber": 1,
++      "title": "MaterialNewsletter #1",
++      "subject": "Neue Unterrichtsmaterialien",
++      "slug": "materialnewsletter-1",
++      "intro": "Diese Ausgabe sammelt neue und direkt einsetzbare Unterrichtsmaterialien.",
++      "closing": "Viel Freude beim Ausprobieren und beim Einsatz der Materialien im Unterricht.",
++      "publicationDate": "2026-07-21",
++      "ghostTags": [
++        "MaterialNewsletter"
++      ],
++      "entries": [
++        {
++          "section": "teaching-material",
++          "title": "Beispiel für ein Unterrichtsmaterial",
++          "url": "https://example.org/unterrichtsmaterial",
++          "source": "Beispielplattform",
++          "publishedAt": "2026-07-20",
++          "summary": "Das Beispielmaterial enthält eine strukturierte Unterrichtsidee und zeigt die erforderlichen Metadaten für den MaterialNewsletter.",
++          "relevance": "Das Material kann unmittelbar in einer Unterrichtseinheit eingesetzt werden.",
++          "tags": [
++            "Unterrichtsmaterial",
++            "Medienbildung"
++          ],
++          "material": {
++            "subjects": [
++              "Fächerübergreifend"
++            ],
++            "gradeLevels": [
++              "Sekundarstufe I"
++            ],
++            "materialType": "Unterrichtseinheit",
++            "license": "CC BY 4.0",
++            "access": "free",
++            "loginRequired": false
++          }
++        }
++      ]
++    },
++    "version": {
++      "newsletterNo": 1,
++      "versionNo": 1,
++      "contentHash": "97858cc7d1244439c6f4e387bdad53e4bfe0584d61b5da201705f5c9506405d2"
++    }
++  }
++}

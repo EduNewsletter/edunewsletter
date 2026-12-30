@@ -7,10 +7,22 @@
     "node": ">=22"
   },
   "scripts": {
-    "verify": "node scripts/verify.mjs",
+    "verify": "npm run test:validation && npm run test:rendering && npm run test:release && npm run test:smoke",
     "check:public": "node scripts/check-public-safety.mjs",
     "validate:edu": "node scripts/validate-issue.mjs examples/edu-example.json",
     "validate:material": "node scripts/validate-issue.mjs examples/material-example.json",
-    "validate:automation": "node scripts/validate-automation-release.mjs"
+    "validate:automation": "node scripts/validate-automation-release.mjs",
+    "test:validation": "node --test tests/validation.test.mjs",
+    "test:rendering": "node --test tests/rendering.test.mjs",
+    "test:release": "node --test tests/release.test.mjs tests/atomic-release.test.mjs tests/secure-release-node.test.mjs",
+    "test:smoke": "node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "mongodb": "^7.5.0"
   }
 }

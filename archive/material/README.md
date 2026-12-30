@@ -1,3 +1,5 @@
 # MaterialNewsletter-Archiv
 
-Hier werden die redaktionell freigegebenen und versendeten MaterialNewsletter-Ausgaben als Markdown archiviert.
+Hier liegen geprüfte Markdown-Fassungen tatsächlich versendeter MaterialNewsletter.
+Dateinamen, Versandabgleich, Protokoll und Korrekturen sind im
+[Archivierungsablauf](../../docs/archivierung.md) beschrieben.

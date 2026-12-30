@@ -1,4 +1,7 @@
 import fs from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,24 +32,11 @@ const PROFILES = {
   },
 };
 
-function isDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  return !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
-}
-
-function isHttpsUrl(value) {
-  try {
-    return new URL(value).protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-function requiredString(errors, object, field, location, minimum = 1) {
-  if (typeof object?.[field] !== 'string' || object[field].trim().length < minimum) {
-    errors.push(`${location}.${field} muss ein nicht-leerer Text sein.`);
-  }
-}
+// Das Schema ist die verbindliche Quelle für strukturelle Regeln.
+const schema = JSON.parse(readFileSync(path.join(ROOT, 'schemas', 'newsletter-issue.schema.json'), 'utf8'));
+const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
+addFormats(ajv);
+const validateSchema = ajv.compile(schema);
 
 export async function readIssue(file) {
   const source = await fs.readFile(file, 'utf8');
@@ -58,65 +48,47 @@ export async function readIssue(file) {
 }
 
 export function validateIssue(issue) {
-  const errors = [];
-  const profile = PROFILES[issue?.newsletter];
+  const valid = validateSchema(issue);
+  const errors = valid ? [] : validateSchema.errors.map((error) => {
+    const location = error.instancePath || 'issue';
+    const detail = error.params.missingProperty
+      ? ` (${error.params.missingProperty})`
+      : error.params.additionalProperty ? ` (${error.params.additionalProperty})` : '';
+    return `${location}: ${error.message}${detail}`;
+  });
 
-  if (issue?.schemaVersion !== 1) errors.push('schemaVersion muss 1 sein.');
-  if (!profile) errors.push('newsletter muss "edu" oder "material" sein.');
-  if (!Number.isInteger(issue?.issueNumber) || issue.issueNumber < 1) {
-    errors.push('issueNumber muss eine positive Ganzzahl sein.');
-  }
-  requiredString(errors, issue, 'title', 'issue');
-  requiredString(errors, issue, 'subject', 'issue');
-  requiredString(errors, issue, 'intro', 'issue');
-  requiredString(errors, issue, 'closing', 'issue');
-  if (!isDate(issue?.publicationDate)) errors.push('publicationDate muss YYYY-MM-DD verwenden.');
-  if (issue?.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(issue.slug)) {
-    errors.push('slug darf nur Kleinbuchstaben, Zahlen und einzelne Bindestriche enthalten.');
-  }
-  if (!Array.isArray(issue?.entries) || issue.entries.length === 0) {
-    errors.push('entries muss mindestens einen Eintrag enthalten.');
-  }
-
-  const seenUrls = new Set();
-  for (const [index, entry] of (issue?.entries ?? []).entries()) {
-    const location = `entries[${index}]`;
-    requiredString(errors, entry, 'title', location);
-    requiredString(errors, entry, 'source', location);
-    requiredString(errors, entry, 'summary', location, 30);
-    requiredString(errors, entry, 'relevance', location, 10);
-    if (!isHttpsUrl(entry?.url)) errors.push(`${location}.url muss eine gültige HTTPS-URL sein.`);
-    if (seenUrls.has(entry?.url)) errors.push(`${location}.url ist innerhalb der Ausgabe doppelt.`);
-    seenUrls.add(entry?.url);
-    if (!isDate(entry?.publishedAt)) errors.push(`${location}.publishedAt muss YYYY-MM-DD verwenden.`);
-    if (!Array.isArray(entry?.tags)) errors.push(`${location}.tags muss ein Array sein.`);
-    if (profile && !profile.sections.some(([key]) => key === entry?.section)) {
-      errors.push(`${location}.section ist für ${profile.label} nicht zulässig.`);
+  // Ergänzende fachliche Regeln, die nicht Teil des JSON-Schemas sind.
+  const nonBlank = (value, location, minimum = 1) => {
+    if (typeof value === 'string' && [...value.trim()].length < minimum) {
+      errors.push(`${location} muss mindestens ${minimum} sichtbare Zeichen enthalten.`);
     }
-
-    if (issue?.newsletter === 'material') {
-      const material = entry?.material;
-      if (!material || typeof material !== 'object') {
-        errors.push(`${location}.material ist für den MaterialNewsletter erforderlich.`);
-      } else {
-        if (!Array.isArray(material.subjects) || material.subjects.length === 0) {
-          errors.push(`${location}.material.subjects muss mindestens ein Fach enthalten.`);
-        }
-        if (!Array.isArray(material.gradeLevels) || material.gradeLevels.length === 0) {
-          errors.push(`${location}.material.gradeLevels muss mindestens eine Stufe enthalten.`);
-        }
-        requiredString(errors, material, 'materialType', `${location}.material`);
-        requiredString(errors, material, 'license', `${location}.material`);
-        if (!['free', 'paid', 'freemium', 'unknown'].includes(material.access)) {
-          errors.push(`${location}.material.access ist ungültig.`);
-        }
-        if (typeof material.loginRequired !== 'boolean') {
-          errors.push(`${location}.material.loginRequired muss true oder false sein.`);
+  };
+  if (!issue || typeof issue !== 'object' || Array.isArray(issue)) return errors;
+  for (const field of ['title', 'subject', 'intro', 'closing']) nonBlank(issue[field], `issue.${field}`);
+  if (Array.isArray(issue.ghostTags)) issue.ghostTags.forEach((value, i) => nonBlank(value, `ghostTags[${i}]`));
+  if (!Array.isArray(issue.entries)) return errors;
+  const seenUrls = new Set();
+  for (const [index, entry] of issue.entries.entries()) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const location = `entries[${index}]`;
+    for (const field of ['title', 'source']) nonBlank(entry[field], `${location}.${field}`);
+    nonBlank(entry.summary, `${location}.summary`, 30);
+    nonBlank(entry.relevance, `${location}.relevance`, 10);
+    if (Array.isArray(entry.tags)) entry.tags.forEach((value, i) => nonBlank(value, `${location}.tags[${i}]`));
+    if (typeof entry.url === 'string') {
+      if (seenUrls.has(entry.url)) errors.push(`${location}.url ist innerhalb der Ausgabe doppelt.`);
+      seenUrls.add(entry.url);
+    }
+    if (entry.image && typeof entry.image === 'object') nonBlank(entry.image.alt, `${location}.image.alt`);
+    if (entry.material && typeof entry.material === 'object') {
+      for (const field of ['materialType', 'license']) nonBlank(entry.material[field], `${location}.material.${field}`);
+      for (const field of ['subjects', 'gradeLevels']) {
+        if (Array.isArray(entry.material[field])) {
+          entry.material[field].forEach((value, i) => nonBlank(value, `${location}.material.${field}[${i}]`));
         }
       }
     }
   }
-
   return errors;
 }
 
@@ -127,6 +99,16 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
+}
+
+function escapeMarkdown(value) {
+  return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replace(/[\\`*_{}\[\]()#+.!|~-]/g, '\\$&')
+    .replace(/[\r\n]+/g, ' ');
+}
+
+function markdownUrl(value) {
+  return value.replace(/[()<>\\\s]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 }
 
 function materialMeta(material) {
@@ -152,6 +134,7 @@ function renderEntryHtml(entry, profile) {
   const meta = entry.material ? `${materialMeta(entry.material)}\n` : '';
   return `<h3>${escapeHtml(entry.publishedAt)} – <a href="${escapeHtml(entry.url)}">${escapeHtml(entry.title)}</a> – ${escapeHtml(entry.source)}</h3>
 ${image}<p>${escapeHtml(entry.summary)}</p>
+<p><strong>Relevanz:</strong> ${escapeHtml(entry.relevance)}</p>
 ${meta}<p><a href="${escapeHtml(entry.url)}">${profile.cta}</a></p>`;
 }
 
@@ -181,12 +164,13 @@ export async function renderHtml(issue) {
     .join('\n<hr>\n');
 
   const template = await fs.readFile(path.join(ROOT, 'templates', `${issue.newsletter}-newsletter.html`), 'utf8');
-  return template
-    .replace('{{INTRO}}', escapeHtml(issue.intro))
-    .replace('{{SECTIONS}}', sections)
-    .replace('{{SPONSOR}}', renderSponsorHtml())
-    .replace('{{CLOSING}}', escapeHtml(issue.closing))
-    .trim();
+  const replacements = {
+    INTRO: escapeHtml(issue.intro),
+    SECTIONS: sections,
+    SPONSOR: renderSponsorHtml(),
+    CLOSING: escapeHtml(issue.closing),
+  };
+  return template.replace(/\{\{(INTRO|SECTIONS|SPONSOR|CLOSING)\}\}/g, (_, key) => replacements[key]).trim();
 }
 
 function materialMetaMarkdown(material) {
@@ -197,10 +181,10 @@ function materialMetaMarkdown(material) {
     unknown: 'Unbekannt',
   };
   return [
-    `- **Fach:** ${material.subjects.join(', ')}`,
-    `- **Stufe:** ${material.gradeLevels.join(', ')}`,
-    `- **Materialtyp:** ${material.materialType}`,
-    `- **Lizenz:** ${material.license}`,
+    `- **Fach:** ${material.subjects.map(escapeMarkdown).join(', ')}`,
+    `- **Stufe:** ${material.gradeLevels.map(escapeMarkdown).join(', ')}`,
+    `- **Materialtyp:** ${escapeMarkdown(material.materialType)}`,
+    `- **Lizenz:** ${escapeMarkdown(material.license)}`,
     `- **Zugang:** ${accessLabels[material.access]}${material.loginRequired ? ', Anmeldung erforderlich' : ', keine Anmeldung erforderlich'}`,
   ].join('\n');
 }
@@ -218,14 +202,20 @@ export function renderMarkdown(issue) {
       if (entries.length === 0) return '';
       const rendered = entries.map((entry) => {
         const meta = entry.material ? `\n${materialMetaMarkdown(entry.material)}\n` : '';
-        return `### ${entry.publishedAt} – [${entry.title}](${entry.url}) – ${entry.source}\n\n${entry.summary}\n${meta}\n[${profile.cta}](${entry.url})\n`;
+        const image = entry.image
+          ? `![${escapeMarkdown(entry.image.alt)}](${markdownUrl(entry.image.url)})\n${entry.image.caption ? `\n${escapeMarkdown(entry.image.caption)}\n` : ''}\n`
+          : '';
+        return `### ${entry.publishedAt} – [${escapeMarkdown(entry.title)}](${markdownUrl(entry.url)}) – ${escapeMarkdown(entry.source)}\n\n${image}${escapeMarkdown(entry.summary)}\n\n**Relevanz:** ${escapeMarkdown(entry.relevance)}\n${meta}\n[${profile.cta}](${markdownUrl(entry.url)})\n`;
       }).join('\n---\n\n');
       return `## ${title}\n\n${rendered}`;
     })
     .filter(Boolean)
     .join('\n\n---\n\n');
 
-  return `# ${issue.title}\n\n${issue.intro}\n\n${body}\n\n---\n\n\`\`\`text\n+--------------------------------+\n| Sponsor                        |\n| Hier könnte deine Nachricht    |\n| stehen.                        |\n+--------------------------------+\n\`\`\`\n\n${issue.closing}\n\n---\n\n## Weitere Informationen\n\n- [Feedback geben](https://github.com/ChristianHaake/eduNewsletter/issues)\n- [Quellenliste](https://edunewsletter.de/quellen/)\n- [Unsere Arbeitsweise und der Einsatz von KI](https://edunewsletter.de/konzept-transparenz/)\n`;
+  const notice = issue.newsletter === 'material'
+    ? '\nLizenz-, Kosten- und Zugangsinformationen wurden zum Zeitpunkt der redaktionellen Prüfung erfasst. Maßgeblich sind die Angaben der jeweiligen Originalquelle.\n'
+    : '';
+  return `# ${escapeMarkdown(issue.title)}\n\n${escapeMarkdown(issue.intro)}\n\n${body}\n\n---\n\n\`\`\`text\n+--------------------------------+\n| Sponsor                        |\n| Hier könnte deine Nachricht    |\n| stehen.                        |\n+--------------------------------+\n\`\`\`\n\n${escapeMarkdown(issue.closing)}\n\n---\n\n## Weitere Informationen\n\n- [Feedback geben](https://github.com/EduNewsletter/edunewsletter/issues)\n- [Quellenliste](https://edunewsletter.de/quellen/)\n- [Unsere Arbeitsweise und der Einsatz von KI](https://edunewsletter.de/konzept-transparenz/)\n${notice}`;
 }
 
 export function ghostDraftPayload(issue, html) {

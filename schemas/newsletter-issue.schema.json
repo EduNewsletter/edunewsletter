@@ -70,7 +70,7 @@
           ]
         },
         "title": { "type": "string", "minLength": 1, "maxLength": 300 },
-        "url": { "type": "string", "format": "uri", "pattern": "^https://" },
+        "url": { "type": "string", "format": "uri", "pattern": "^https://[^/?#\\s]+" },
         "source": { "type": "string", "minLength": 1, "maxLength": 200 },
         "publishedAt": { "type": "string", "format": "date" },
         "summary": { "type": "string", "minLength": 30, "maxLength": 1200 },
@@ -86,7 +86,7 @@
           "additionalProperties": false,
           "required": ["url", "alt"],
           "properties": {
-            "url": { "type": "string", "format": "uri", "pattern": "^https://" },
+            "url": { "type": "string", "format": "uri", "pattern": "^https://[^/?#\\s]+" },
             "alt": { "type": "string", "minLength": 1, "maxLength": 500 },
             "caption": { "type": "string", "maxLength": 500 }
           }

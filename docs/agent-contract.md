@@ -6,6 +6,8 @@ Vorgelagerte KI-Agenten recherchieren, klassifizieren und formulieren einzelne N
 
 ## Verbindliches Ausgabeformat
 
+Das JSON-Schema ist die verbindliche Quelle für strukturelle Validierungsregeln. Zusätzlich weist der Validator doppelte Quellen-URLs und Texte zurück, die nach Entfernen äußerer Leerzeichen die erforderliche Mindestlänge unterschreiten.
+
 Jede vollständige Ausgabe muss dem Schema `schemas/newsletter-issue.schema.json` entsprechen. JSON ist das Übergabeformat zwischen den Agenten und dem Renderer.
 
 Pflichtregeln:
@@ -33,6 +35,21 @@ Pflichtregeln:
 5. Links zu Feedback, Quellenliste und Arbeitsweise
 
 Die Reihenfolge der Kategorien wird vom Newsletterprofil bestimmt. Artikel innerhalb einer Kategorie werden nach `publishedAt` absteigend sortiert.
+
+## Inhalte in HTML und Markdown
+
+Beide Formate enthalten Einleitung, Artikel in derselben Reihenfolge mit Titel,
+Original-URL, Quelle, Veröffentlichungsdatum, Zusammenfassung und Relevanz,
+optionale Bilder mit Alternativtext und Bildunterschrift sowie vorhandene
+Materialmetadaten. Sponsorplatz, Abschluss und Informationslinks folgen in beiden
+Formaten. Der MaterialNewsletter enthält außerdem den Hinweis zu Lizenz und
+Zugang. Der Ausgabentitel steht im Markdown und wird in Ghost separat als
+Post-Titel gesetzt; der Betreff wird separat an Ghost übergeben. Tags und interne
+Ghost-Felder dienen der Verarbeitung und erscheinen nicht im Ausgabetext.
+
+Das generierte Markdown bildet den angelieferten Stand ab. Änderungen in Ghost
+nach der Generierung sind darin nicht enthalten; der Abgleich mit der tatsächlich
+versendeten Fassung gehört zum Archivierungsablauf.
 
 ## Zuständigkeiten
 

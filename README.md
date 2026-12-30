@@ -21,9 +21,10 @@ docs/                    Agentenvertrag und Publishing-Workflow
 
 ## Lokale Verwendung
 
-Voraussetzung: Node.js 22 oder neuer.
+Voraussetzung: Node.js 22 oder neuer und npm. `npm ci` installiert die Abhängigkeiten anhand der Lockdatei.
 
 ```bash
+npm ci
 npm run verify
 node scripts/validate-issue.mjs examples/edu-example.json
 node scripts/render-issue.mjs examples/edu-example.json --html /tmp/edu.html --markdown /tmp/edu.md
@@ -46,7 +47,7 @@ GHOST_ADMIN_API_KEY=... \
 node scripts/create-ghost-draft.mjs examples/edu-example.json
 ```
 
-Der Publisher erzwingt `status: draft`. Er kann weder veröffentlichen noch E-Mails versenden.
+Der Publisher erzwingt `status: draft`. Er kann weder veröffentlichen noch E-Mails versenden. Dieser manuelle Einzelaufruf besitzt keinen Wiederholungsschutz. Der getrennte Release-Pfad und seine Betriebsgrenzen sind im [n8n-Übergabevertrag](docs/n8n-integration.md) beschrieben.
 
 ## Verbindliche Regeln
 
@@ -57,7 +58,9 @@ Der Publisher erzwingt `status: draft`. Er kann weder veröffentlichen noch E-Ma
 - Vor Veröffentlichung und Versand ist eine menschliche Prüfung erforderlich.
 
 Weitere Einzelheiten stehen im [Agentenvertrag](docs/agent-contract.md), im
-[Publishing-Workflow](docs/publishing-workflow.md) und im
+[Publishing-Workflow](docs/publishing-workflow.md), im
+[Archivierungsablauf](docs/archivierung.md), in der
+[Betriebsanleitung](docs/betrieb.md) und im
 [n8n-Übergabevertrag](docs/n8n-integration.md).
 
 ## Öffentliche Sicherheit
